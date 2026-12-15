@@ -36,6 +36,13 @@ static void biquad_set_notch(LpfBiquad *b, float fs, float fc, float q)
     biquad_reset(b);
 }
 
+void lpf_reset(LpfState *st)
+{
+    for (unsigned c = 0; c < st->channels; ++c)
+        for (unsigned s = 0; s < st->stages; ++s)
+            biquad_reset(&st->bq[c][s]);
+}
+
 void lpf_init(LpfState *st, unsigned channels, unsigned rate, float freq_hz, float q)
 {
     memset(st, 0, sizeof(*st));

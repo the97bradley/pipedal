@@ -6,6 +6,8 @@
  *
  * PIPEDAL_NOTCH_HZ  center Hz (default 2000). 0 disables.
  * PIPEDAL_NOTCH_Q   width (default 5). Higher = narrower.
+ * PIPEDAL_EQ_FLAG   bypass file (default /tmp/pipedal-system-eq).
+ *                   Write "off" to bypass without restarting pipedald.
  */
 #define _GNU_SOURCE
 #include "lpf.h"
@@ -24,6 +26,9 @@ static pthread_mutex_t init_lock = PTHREAD_MUTEX_INITIALIZER;
 static float g_notch_hz = 2000.0f;
 static float g_notch_q = 5.0f;
 static int g_disabled = 0;
+static int g_bypass = 0;
+static const char *g_flag_path = "/tmp/pipedal-system-eq";
+static unsigned g_flag_checks = 0;
 
 static LpfState g_lpf;
 static unsigned g_ch = 0;
@@ -81,10 +86,13 @@ static void ensure_init(void)
             if (end != env)
                 g_notch_q = q;
         }
+        env = getenv("PIPEDAL_EQ_FLAG");
+        if (env && env[0])
+            g_flag_path = env;
         if (g_notch_hz <= 0.0f)
             g_disabled = 1;
-        fprintf(stderr, "pipedal-system-eq: capture notch %.0f + %.0f Hz Q=%.1f%s\n",
-                g_notch_hz, g_notch_hz * 2.0f, g_notch_q, g_disabled ? " [disabled]" : "");
+        fprintf(stderr, "pipedal-system-eq: capture notch %.0f + %.0f Hz Q=%.1f%s flag=%s\n",
+                g_notch_hz, g_notch_hz * 2.0f, g_notch_q, g_disabled ? " [disabled]" : "", g_flag_path);
     }
     pthread_mutex_unlock(&init_lock);
 }
@@ -190,11 +198,49 @@ static void filter_buffer(void *buffer, snd_pcm_sframes_t n)
     }
 }
 
+static int flag_says_bypass(void)
+{
+    FILE *f = fopen(g_flag_path, "r");
+    if (!f)
+        return 0;
+    char buf[16];
+    if (!fgets(buf, sizeof(buf), f))
+    {
+        fclose(f);
+        return 0;
+    }
+    fclose(f);
+    if (buf[0] == '0' || buf[0] == 'n' || buf[0] == 'N')
+        return 1;
+    if (strncmp(buf, "off", 3) == 0 || strncmp(buf, "OFF", 3) == 0)
+        return 1;
+    if (strncmp(buf, "bypass", 6) == 0)
+        return 1;
+    return 0;
+}
+
+static void poll_bypass(void)
+{
+    if ((++g_flag_checks & 15) != 0)
+        return;
+    int bypass = flag_says_bypass();
+    if (bypass && !g_bypass)
+        g_bypass = 1;
+    else if (!bypass && g_bypass)
+    {
+        lpf_reset(&g_lpf);
+        g_bypass = 0;
+    }
+}
+
 snd_pcm_sframes_t snd_pcm_readi(snd_pcm_t *pcm, void *buffer, snd_pcm_uframes_t size)
 {
     ensure_init();
     snd_pcm_sframes_t n = real_readi(pcm, buffer, size);
     if (g_disabled || n <= 0)
+        return n;
+    poll_bypass();
+    if (g_bypass)
         return n;
     if (pcm != g_pcm || !g_ready)
         rebuild(pcm);

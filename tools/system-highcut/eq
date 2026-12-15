@@ -1,0 +1,56 @@
+#!/bin/bash
+# Toggle the system capture notch without restarting PiPedal.
+#   eq          toggle
+#   eq on
+#   eq off
+#   eq status
+set -euo pipefail
+
+FLAG="${PIPEDAL_EQ_FLAG:-/tmp/pipedal-system-eq}"
+
+read_state() {
+    if [[ -f "$FLAG" ]]; then
+        tr -d '[:space:]' < "$FLAG" | tr '[:upper:]' '[:lower:]'
+    else
+        echo on
+    fi
+}
+
+is_off() {
+    local s
+    s="$(read_state)"
+    case "$s" in
+        0|n|no|off|bypass) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
+set_on() {
+    echo on > "$FLAG"
+    echo "notch ON  (2 kHz + 4 kHz)"
+}
+
+set_off() {
+    echo off > "$FLAG"
+    echo "notch OFF (bypass)"
+}
+
+cmd="${1:-toggle}"
+case "$cmd" in
+    on|1|enable)
+        set_on
+        ;;
+    off|0|disable|bypass)
+        set_off
+        ;;
+    toggle|flip|"")
+        if is_off; then set_on; else set_off; fi
+        ;;
+    status|state)
+        if is_off; then echo "notch OFF (bypass)"; else echo "notch ON"; fi
+        ;;
+    *)
+        echo "usage: $0 [on|off|toggle|status]" >&2
+        exit 1
+        ;;
+esac

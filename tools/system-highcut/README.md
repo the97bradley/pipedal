@@ -20,6 +20,17 @@ sudo PIPEDAL_NOTCH_HZ=2200 PIPEDAL_NOTCH_Q=6 bash install-system-eq.sh
 
 `PIPEDAL_NOTCH_HZ=0` disables. Higher `PIPEDAL_NOTCH_Q` is narrower.
 
+## A/B while playing (no restart)
+
+```bash
+~/system-highcut/eq          # toggle
+~/system-highcut/eq on
+~/system-highcut/eq off
+~/system-highcut/eq status
+```
+
+Takes effect within about 20 ms. Does not restart `pipedald`.
+
 ## Uninstall
 
 ```bash

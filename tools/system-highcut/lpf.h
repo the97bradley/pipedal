@@ -19,5 +19,6 @@ typedef struct {
 
 /* Two cascaded notches: freq_hz and 2*freq_hz (EMI fundamental + harmonic). */
 void lpf_init(LpfState *st, unsigned channels, unsigned rate, float freq_hz, float q);
+void lpf_reset(LpfState *st);
 float lpf_tick(LpfState *st, unsigned channel, float x);
 void lpf_process(LpfState *st, float **channels, unsigned frames);
