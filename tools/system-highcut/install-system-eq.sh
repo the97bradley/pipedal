@@ -26,7 +26,14 @@ cat > "$DROP_IN" <<EOF
 Environment=LD_PRELOAD=$LIB_DST
 Environment=PIPEDAL_NOTCH_HZ=$NOTCH_HZ
 Environment=PIPEDAL_NOTCH_Q=$NOTCH_Q
+Environment=PIPEDAL_EQ_FLAG=/run/pipedal-eq/flag
+RuntimeDirectory=pipedal-eq
+RuntimeDirectoryMode=0777
 EOF
+mkdir -p /run/pipedal-eq
+echo on > /run/pipedal-eq/flag
+chmod 666 /run/pipedal-eq/flag
+rm -f /etc/systemd/system/pipedald.service.d/system-eq.conf.off
 
 systemctl daemon-reload
 systemctl restart pipedald

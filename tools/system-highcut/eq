@@ -1,12 +1,19 @@
 #!/bin/bash
 # Toggle the system capture notch without restarting PiPedal.
-#   eq          toggle
-#   eq on
-#   eq off
-#   eq status
+#   eq              toggle
+#   eq on | off | status
+#   eq unload       fully remove the filter (restarts pipedald, needs sudo)
+#   eq load         put the filter back (restarts pipedald, needs sudo)
 set -euo pipefail
 
-FLAG="${PIPEDAL_EQ_FLAG:-/tmp/pipedal-system-eq}"
+FLAG="${PIPEDAL_EQ_FLAG:-/run/pipedal-eq/flag}"
+
+write_flag() {
+    local val="$1"
+    mkdir -p "$(dirname "$FLAG")" 2>/dev/null || true
+    echo "$val" > "$FLAG"
+    chmod 666 "$FLAG" 2>/dev/null || true
+}
 
 read_state() {
     if [[ -f "$FLAG" ]]; then
@@ -25,14 +32,18 @@ is_off() {
     esac
 }
 
+filter_loaded() {
+    systemctl show pipedald -p Environment --value 2>/dev/null | grep -q libpipedal_capture_lpf
+}
+
 set_on() {
-    echo on > "$FLAG"
-    echo "notch ON  (2 kHz + 4 kHz)"
+    write_flag on
+    echo "notch ON  (2 kHz + 4 kHz)  flag=$FLAG"
 }
 
 set_off() {
-    echo off > "$FLAG"
-    echo "notch OFF (bypass)"
+    write_flag off
+    echo "notch OFF (bypass)  flag=$FLAG"
 }
 
 cmd="${1:-toggle}"
@@ -43,14 +54,44 @@ case "$cmd" in
     off|0|disable|bypass)
         set_off
         ;;
-    toggle|flip|"")
+    toggle|flip)
         if is_off; then set_on; else set_off; fi
         ;;
     status|state)
-        if is_off; then echo "notch OFF (bypass)"; else echo "notch ON"; fi
+        if filter_loaded; then
+            echo "filter module: loaded"
+        else
+            echo "filter module: NOT loaded (whistle path is dry)"
+        fi
+        if is_off; then echo "notch: OFF (bypass)  flag=$FLAG"
+        else echo "notch: ON  flag=$FLAG"
+        fi
+        ;;
+    unload|hard-off)
+        sudo mkdir -p /etc/systemd/system/pipedald.service.d
+        if [[ -f /etc/systemd/system/pipedald.service.d/system-eq.conf ]]; then
+            sudo mv /etc/systemd/system/pipedald.service.d/system-eq.conf \
+                    /etc/systemd/system/pipedald.service.d/system-eq.conf.off
+        fi
+        sudo systemctl daemon-reload
+        sudo systemctl restart pipedald
+        echo "filter UNLOADED (restarted pipedald). whistle path is dry."
+        ;;
+    load|hard-on)
+        if [[ -f /etc/systemd/system/pipedald.service.d/system-eq.conf.off ]]; then
+            sudo mv /etc/systemd/system/pipedald.service.d/system-eq.conf.off \
+                    /etc/systemd/system/pipedald.service.d/system-eq.conf
+        else
+            echo "no saved drop-in; run: sudo bash ~/system-highcut/install-system-eq.sh" >&2
+            exit 1
+        fi
+        sudo systemctl daemon-reload
+        sudo systemctl restart pipedald
+        write_flag on
+        echo "filter LOADED (restarted pipedald). notch ON."
         ;;
     *)
-        echo "usage: $0 [on|off|toggle|status]" >&2
+        echo "usage: $0 [on|off|toggle|status|unload|load]" >&2
         exit 1
         ;;
 esac

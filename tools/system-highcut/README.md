@@ -23,13 +23,16 @@ sudo PIPEDAL_NOTCH_HZ=2200 PIPEDAL_NOTCH_Q=6 bash install-system-eq.sh
 ## A/B while playing (no restart)
 
 ```bash
-~/system-highcut/eq          # toggle
-~/system-highcut/eq on
-~/system-highcut/eq off
-~/system-highcut/eq status
+eq                # toggle
+eq on
+eq off
+eq status
+eq unload         # fully remove the filter (restarts audio)
+eq load           # put it back
 ```
 
-Takes effect within about 20 ms. Does not restart `pipedald`.
+`on`/`off` take effect within about 20 ms and do not restart `pipedald`.
+`unload`/`load` restart audio and are the true A/B of the whole capture filter.
 
 ## Uninstall
 

@@ -6,7 +6,7 @@
  *
  * PIPEDAL_NOTCH_HZ  center Hz (default 2000). 0 disables.
  * PIPEDAL_NOTCH_Q   width (default 5). Higher = narrower.
- * PIPEDAL_EQ_FLAG   bypass file (default /tmp/pipedal-system-eq).
+ * PIPEDAL_EQ_FLAG   bypass file (default /run/pipedal-eq/flag).
  *                   Write "off" to bypass without restarting pipedald.
  */
 #define _GNU_SOURCE
@@ -27,7 +27,7 @@ static float g_notch_hz = 2000.0f;
 static float g_notch_q = 5.0f;
 static int g_disabled = 0;
 static int g_bypass = 0;
-static const char *g_flag_path = "/tmp/pipedal-system-eq";
+static const char *g_flag_path = "/run/pipedal-eq/flag";
 static unsigned g_flag_checks = 0;
 
 static LpfState g_lpf;
@@ -91,8 +91,8 @@ static void ensure_init(void)
             g_flag_path = env;
         if (g_notch_hz <= 0.0f)
             g_disabled = 1;
-        fprintf(stderr, "pipedal-system-eq: capture notch %.0f + %.0f Hz Q=%.1f%s flag=%s\n",
-                g_notch_hz, g_notch_hz * 2.0f, g_notch_q, g_disabled ? " [disabled]" : "", g_flag_path);
+        fprintf(stderr, "pipedal-system-eq: notch-bypass-v2  %.0f + %.0f Hz Q=%.1f flag=%s%s\n",
+                g_notch_hz, g_notch_hz * 2.0f, g_notch_q, g_flag_path, g_disabled ? " [disabled]" : "");
     }
     pthread_mutex_unlock(&init_lock);
 }
@@ -198,18 +198,8 @@ static void filter_buffer(void *buffer, snd_pcm_sframes_t n)
     }
 }
 
-static int flag_says_bypass(void)
+static int parse_bypass_word(const char *buf)
 {
-    FILE *f = fopen(g_flag_path, "r");
-    if (!f)
-        return 0;
-    char buf[16];
-    if (!fgets(buf, sizeof(buf), f))
-    {
-        fclose(f);
-        return 0;
-    }
-    fclose(f);
     if (buf[0] == '0' || buf[0] == 'n' || buf[0] == 'N')
         return 1;
     if (strncmp(buf, "off", 3) == 0 || strncmp(buf, "OFF", 3) == 0)
@@ -219,17 +209,36 @@ static int flag_says_bypass(void)
     return 0;
 }
 
+static int flag_says_bypass(void)
+{
+    char buf[16];
+    FILE *f = fopen(g_flag_path, "r");
+    if (!f)
+        return 0;
+    if (!fgets(buf, sizeof(buf), f))
+    {
+        fclose(f);
+        return 0;
+    }
+    fclose(f);
+    return parse_bypass_word(buf);
+}
+
 static void poll_bypass(void)
 {
     if ((++g_flag_checks & 15) != 0)
         return;
     int bypass = flag_says_bypass();
     if (bypass && !g_bypass)
+    {
         g_bypass = 1;
+        fprintf(stderr, "pipedal-system-eq: BYPASS (filter off)\n");
+    }
     else if (!bypass && g_bypass)
     {
         lpf_reset(&g_lpf);
         g_bypass = 0;
+        fprintf(stderr, "pipedal-system-eq: ACTIVE (notch on)\n");
     }
 }
 
