@@ -1,0 +1,3 @@
+test_lpf
+libpipedal_capture_lpf.so
+*.o
