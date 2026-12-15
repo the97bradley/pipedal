@@ -1,8 +1,8 @@
-# System-wide capture high-cut
+# System-wide capture notch
 
-Kills the high EMI whistle on the bass input **before** any pedalboard, so it is not per-preset.
+Kills the EMI whistle on the bass input **before** any pedalboard, so it is not per-preset.
 
-A 4th-order Butterworth low-pass (default **1000 Hz**) is applied to every ALSA capture buffer PiPedal reads.
+Narrow notches at **2000 Hz** and **4000 Hz** (the high-B band and its harmonic). Bass fundamentals and most overtones pass.
 
 ## Install on the Pi
 
@@ -12,13 +12,13 @@ make test
 sudo bash install-system-eq.sh
 ```
 
-Optional cutoff:
+Retune:
 
 ```bash
-sudo PIPEDAL_HICUT_HZ=1200 bash install-system-eq.sh
+sudo PIPEDAL_NOTCH_HZ=2200 PIPEDAL_NOTCH_Q=6 bash install-system-eq.sh
 ```
 
-`0` disables the filter.
+`PIPEDAL_NOTCH_HZ=0` disables. Higher `PIPEDAL_NOTCH_Q` is narrower.
 
 ## Uninstall
 

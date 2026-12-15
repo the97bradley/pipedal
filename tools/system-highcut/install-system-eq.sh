@@ -1,12 +1,13 @@
 #!/bin/bash
-# Install a system-wide 1 kHz capture high-cut for PiPedal (all presets).
+# Install a system-wide capture notch for the EMI whistle (all presets).
 # Run on the Raspberry Pi:  sudo bash install-system-eq.sh
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 LIB_DST=/usr/local/lib/libpipedal_capture_lpf.so
 DROP_IN=/etc/systemd/system/pipedald.service.d/system-eq.conf
-CUTOFF="${PIPEDAL_HICUT_HZ:-1000}"
+NOTCH_HZ="${PIPEDAL_NOTCH_HZ:-2000}"
+NOTCH_Q="${PIPEDAL_NOTCH_Q:-5}"
 
 if [[ "$(id -u)" -ne 0 ]]; then
   echo "Run as root: sudo bash $0" >&2
@@ -23,10 +24,11 @@ mkdir -p /etc/systemd/system/pipedald.service.d
 cat > "$DROP_IN" <<EOF
 [Service]
 Environment=LD_PRELOAD=$LIB_DST
-Environment=PIPEDAL_HICUT_HZ=$CUTOFF
+Environment=PIPEDAL_NOTCH_HZ=$NOTCH_HZ
+Environment=PIPEDAL_NOTCH_Q=$NOTCH_Q
 EOF
 
 systemctl daemon-reload
 systemctl restart pipedald
-echo "System high-cut enabled: ${CUTOFF} Hz 4th-order LPF on all PiPedal capture."
+echo "System notch enabled: ${NOTCH_HZ} Hz + $((NOTCH_HZ * 2)) Hz  Q=${NOTCH_Q}  on all PiPedal capture."
 echo "Applies to every preset. To disable: sudo rm $DROP_IN && sudo systemctl daemon-reload && sudo systemctl restart pipedald"

@@ -12,9 +12,12 @@ typedef struct {
     LpfBiquad bq[LPF_MAX_CH][LPF_STAGES];
     unsigned channels;
     unsigned rate;
-    float cutoff_hz;
+    unsigned stages;
+    float freq_hz;
+    float q;
 } LpfState;
 
-void lpf_init(LpfState *st, unsigned channels, unsigned rate, float cutoff_hz);
+/* Two cascaded notches: freq_hz and 2*freq_hz (EMI fundamental + harmonic). */
+void lpf_init(LpfState *st, unsigned channels, unsigned rate, float freq_hz, float q);
 float lpf_tick(LpfState *st, unsigned channel, float x);
 void lpf_process(LpfState *st, float **channels, unsigned frames);

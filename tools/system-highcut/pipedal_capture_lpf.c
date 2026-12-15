@@ -1,10 +1,11 @@
 /*
- * LD_PRELOAD capture high-cut for PiPedal.
+ * LD_PRELOAD capture notch for PiPedal.
  *
- * Interposes snd_pcm_readi() and applies a 4th-order Butterworth low-pass
- * on every capture stream. Independent of pedalboard presets.
+ * Interposes snd_pcm_readi() and applies narrow notches at freq and 2*freq
+ * (the EMI whistle / high-B band). Independent of pedalboard presets.
  *
- * PIPEDAL_HICUT_HZ  cutoff in Hz (default 1000). 0 disables.
+ * PIPEDAL_NOTCH_HZ  center Hz (default 2000). 0 disables.
+ * PIPEDAL_NOTCH_Q   width (default 5). Higher = narrower.
  */
 #define _GNU_SOURCE
 #include "lpf.h"
@@ -20,7 +21,8 @@
 
 static snd_pcm_sframes_t (*real_readi)(snd_pcm_t *, void *, snd_pcm_uframes_t) = NULL;
 static pthread_mutex_t init_lock = PTHREAD_MUTEX_INITIALIZER;
-static float g_cutoff = 1000.0f;
+static float g_notch_hz = 2000.0f;
+static float g_notch_q = 5.0f;
 static int g_disabled = 0;
 
 static LpfState g_lpf;
@@ -49,10 +51,10 @@ static void rebuild(snd_pcm_t *pcm)
     g_pcm = pcm;
     g_fmt = fmt;
     g_ch = ch;
-    lpf_init(&g_lpf, ch, rate, g_cutoff);
+    lpf_init(&g_lpf, ch, rate, g_notch_hz, g_notch_q);
     g_ready = 1;
-    fprintf(stderr, "pipedal-system-eq: %u ch, %u Hz, format %s, LPF %.0f Hz\n",
-            ch, rate, snd_pcm_format_name(fmt), g_cutoff);
+    fprintf(stderr, "pipedal-system-eq: %u ch, %u Hz, format %s, notch %.0f + %.0f Hz Q=%.1f\n",
+            ch, rate, snd_pcm_format_name(fmt), g_notch_hz, g_notch_hz * 2.0f, g_notch_q);
 }
 
 static void ensure_init(void)
@@ -63,18 +65,26 @@ static void ensure_init(void)
     if (!real_readi)
     {
         real_readi = (snd_pcm_sframes_t(*)(snd_pcm_t *, void *, snd_pcm_uframes_t))dlsym(RTLD_NEXT, "snd_pcm_readi");
-        const char *env = getenv("PIPEDAL_HICUT_HZ");
+        const char *env = getenv("PIPEDAL_NOTCH_HZ");
         if (env && env[0])
         {
             char *end = NULL;
             float hz = strtof(env, &end);
             if (end != env)
-                g_cutoff = hz;
+                g_notch_hz = hz;
         }
-        if (g_cutoff <= 0.0f)
+        env = getenv("PIPEDAL_NOTCH_Q");
+        if (env && env[0])
+        {
+            char *end = NULL;
+            float q = strtof(env, &end);
+            if (end != env)
+                g_notch_q = q;
+        }
+        if (g_notch_hz <= 0.0f)
             g_disabled = 1;
-        fprintf(stderr, "pipedal-system-eq: capture LPF %.0f Hz (4th-order Butterworth)%s\n",
-                g_cutoff, g_disabled ? " [disabled]" : "");
+        fprintf(stderr, "pipedal-system-eq: capture notch %.0f + %.0f Hz Q=%.1f%s\n",
+                g_notch_hz, g_notch_hz * 2.0f, g_notch_q, g_disabled ? " [disabled]" : "");
     }
     pthread_mutex_unlock(&init_lock);
 }
